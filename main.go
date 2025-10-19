@@ -114,7 +114,7 @@ func main() {
 	r.GET("/", homePage)
 	r.GET("/ws", wsHandler)
 
-	r.Run(":8080")
+	r.Run(":80")
 }
 
 // @Summary Get profile information
