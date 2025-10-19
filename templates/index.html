@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Website</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="game-section">
+            <h2 class="game-title">Онлайн игра</h2>
+            <div id="game-container">
+                <canvas id="game" width="420" height="420"></canvas>
+                <div id="game-status"></div>
+                <div id="game-controls">
+                    <div class="controls-row">
+                        <button onclick="move(0,-10)" class="control-btn up">↑</button>
+                    </div>
+                    <div class="controls-row">
+                        <button onclick="move(-10,0)" class="control-btn">←</button>
+                        <button onclick="move(0,10)" class="control-btn down">↓</button>
+                        <button onclick="move(10,0)" class="control-btn">→</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="profile" class="profile-card">
+            <div class="loading">Loading...</div>
+        </div>
+    </div>
+
+    <script>
+        function createProfileHTML(data) {
+            const skillsList = data.skills.map(skill => '<li>' + skill + '</li>').join('');
+            
+            return '<h1>' + data.name + '</h1>' +
+                   '<h2>' + data.title + '</h2>' +
+                   '<p class="description">' + data.description + '</p>' +
+                   '<div class="skills">' +
+                   '<h3>Навыки</h3>' +
+                   '<ul>' + skillsList + '</ul>' +
+                   '</div>' +
+                   '<div class="contact">' +
+                   '<h3>Контакты</h3>' +
+                   '<p>Email: <a href="mailto:' + data.contact.email + '">' + data.contact.email + '</a></p>' +
+                   '<p>Phone: ' + data.contact.phone + '</p>' +
+                   '<p>LinkedIn: <a href="https://' + data.contact.linkedin + '" target="_blank">' + data.contact.linkedin + '</a></p>' +
+                   '</div>';
+        }
+
+        async function loadProfile() {
+            try {
+                const response = await fetch('/api/v1/profile');
+                const data = await response.json();
+                document.querySelector('#profile').innerHTML = createProfileHTML(data);
+            } catch (error) {
+                console.error('Error loading profile:', error);
+                document.querySelector('#profile').innerHTML = '<div class="error">Error loading profile data</div>';
+            }
+        }
+
+        window.addEventListener('load', loadProfile);
+            // --- Multiplayer Game ---
+            let ws, playerId, players = {};
+            const canvas = document.getElementById('game');
+            const ctx = canvas ? canvas.getContext('2d') : null;
+
+            function connectGame() {
+                ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+                ws.onopen = () => {
+                    document.getElementById('game-status').textContent = 'Connected!';
+                };
+                ws.onmessage = (event) => {
+                    const msg = JSON.parse(event.data);
+                    if (msg.type === 'init') {
+                        playerId = msg.id;
+                        players = msg.players;
+                        drawGame();
+                    } else if (msg.type === 'update') {
+                        players = msg.players;
+                        drawGame();
+                    }
+                };
+                ws.onclose = () => {
+                    document.getElementById('game-status').textContent = 'Disconnected.';
+                };
+            }
+
+            function move(dx, dy) {
+                if (ws && ws.readyState === 1) {
+                    ws.send(JSON.stringify({type: 'move', dx, dy}));
+                }
+            }
+
+            function drawGame() {
+                if (!ctx) return;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                for (const id in players) {
+                    const p = players[id];
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, 20, 20);
+                    ctx.strokeStyle = '#222';
+                    ctx.strokeRect(p.x, p.y, 20, 20);
+                    ctx.fillStyle = '#000';
+                    ctx.font = 'bold 12px Arial';
+                    const name = id === playerId ? 'You (' + p.name + ')' : p.name;
+                    const metrics = ctx.measureText(name);
+                    const textX = p.x + 10 - metrics.width / 2;
+                    ctx.fillText(name, textX, p.y - 5);
+                }
+            }
+
+            // Touch controls for mobile
+            let touchStart = null;
+            if (canvas) {
+                canvas.addEventListener('touchstart', e => {
+                    if (e.touches.length === 1) touchStart = e.touches[0];
+                });
+                canvas.addEventListener('touchend', e => {
+                    if (touchStart && e.changedTouches.length === 1) {
+                        const dx = e.changedTouches[0].clientX - touchStart.clientX;
+                        const dy = e.changedTouches[0].clientY - touchStart.clientY;
+                        if (Math.abs(dx) > Math.abs(dy)) {
+                            move(dx > 0 ? 20 : -20, 0);
+                        } else {
+                            move(0, dy > 0 ? 20 : -20);
+                        }
+                    }
+                    touchStart = null;
+                });
+            }
+
+            window.addEventListener('DOMContentLoaded', connectGame);
+    </script>
+</body>
+</html>
